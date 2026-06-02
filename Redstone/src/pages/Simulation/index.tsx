@@ -50,8 +50,9 @@ export default function Simulation() {
   const createMutation = useCreateScenario();
   const deleteMutation = useDeleteScenario();
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const { data: simResult, isLoading: simLoading } = useSimulateScenario(
-    selectedId ?? 0,
+  const { data: simResult, isLoading: simLoading, isError: simError } = useSimulateScenario(
+    selectedId ?? 1,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     { query: { enabled: selectedId !== null } as any }
   );
   const [showCreate, setShowCreate] = useState(false);
@@ -186,6 +187,10 @@ export default function Simulation() {
                 <Skeleton className="h-[120px] rounded-xl" />
                 <Skeleton className="h-[240px] rounded-xl" />
               </div>
+            ) : simError ? (
+              <div className="bg-red-50 border border-red-100 rounded-xl p-5 text-[13px] text-[#DC2626]">
+                Failed to load simulation. Check the server is running and refresh.
+              </div>
             ) : simResult ? (
               <div className="space-y-5">
                 {/* Scenario header */}
@@ -277,7 +282,7 @@ export default function Simulation() {
                     <span className="text-[11px] text-gray-400">7-month forecast with scenario applied</span>
                   </div>
                   <ResponsiveContainer width="100%" height={200}>
-                    <AreaChart data={simResult.projectionData} margin={{ top: 4, right: 4, left: -10, bottom: 0 }}>
+                    <AreaChart data={simResult.projectionData ?? []} margin={{ top: 4, right: 4, left: -10, bottom: 0 }}>
                       <defs>
                         <linearGradient id="gSim" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#DC2626" stopOpacity={0.08} />
