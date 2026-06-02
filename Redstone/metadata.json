@@ -1,0 +1,6 @@
+{
+  "name": "RedStone Financial Health",
+  "description": "Enterprise-grade financial stability monitoring, runway projections, decision scenario simulations, and AI recommendations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
