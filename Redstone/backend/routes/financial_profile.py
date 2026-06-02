@@ -9,7 +9,7 @@ def get_financial_profile():
     return jsonify(financial_profile)
 
 
-@financial_bp.route("/api/financial-profile", methods=["POST"])
+@financial_bp.route("/api/financial-profile", methods=["POST", "PUT"])
 def update_profile():
     data = request.get_json()
     updated = update_financial_profile(data)

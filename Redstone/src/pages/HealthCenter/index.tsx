@@ -1,8 +1,8 @@
 import { ReactNode } from "react";
 import AppLayout from "@/app/layouts/AppLayout";
-import { useGetHealthCenter, useAIAnalysis } from "@workspace/api-client-react";
+import { useGetHealthCenter, useAIAnalysis, useAIHistory, useRunAIAnalysis } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HeartPulse, ShieldCheck, TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, Info, Brain } from "lucide-react";
+import { HeartPulse, ShieldCheck, TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, Info, Brain, History, RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 
 function fmt(n: number) {
@@ -71,9 +71,17 @@ function SectionCard({ title, icon: Icon, iconBg, children }: { title: string; i
   );
 }
 
+function fmt2(n: number) {
+  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(n) >= 1_000) return `$${(Math.abs(n) / 1_000).toFixed(0)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
 export default function HealthCenter() {
   const { data, isLoading } = useGetHealthCenter();
   const { data: aiData, isLoading: aiLoading } = useAIAnalysis();
+  const { data: history, isLoading: histLoading } = useAIHistory();
+  const runAnalysis = useRunAIAnalysis();
 
   const m = data?.metrics;
 
@@ -93,12 +101,20 @@ export default function HealthCenter() {
           <p className="text-[11px] text-gray-400">Comprehensive financial health analysis and stability metrics</p>
         </div>
         <div className="flex items-center gap-3">
-          <Link href="/input" className="text-[12px] font-medium text-gray-600 border border-gray-200 px-3 py-1.5 rounded-lg hover:border-gray-300 transition-colors">
+          <Link href="/input" className="text-[12px] font-bold text-gray-600 border border-gray-200 px-3 py-1.5 rounded-xl hover:border-gray-300 transition-colors bg-gray-50 hover:bg-white">
             Update Data
           </Link>
-          <Link href="/recommendations" className="flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] px-3 py-1.5 rounded-lg transition-colors">
+          <button
+            onClick={() => runAnalysis.mutate({})}
+            disabled={runAnalysis.isPending}
+            className="flex items-center gap-1.5 text-[12px] font-bold text-gray-700 border border-gray-200 px-3 py-1.5 rounded-xl hover:border-gray-300 transition-colors bg-gray-50 hover:bg-white disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${runAnalysis.isPending ? "animate-spin" : ""}`} />
+            Run AI Analysis
+          </button>
+          <Link href="/recommendations" className="flex items-center gap-1.5 text-[12px] font-bold text-white bg-[#DC2626] hover:bg-[#B91C1C] px-3 py-1.5 rounded-xl transition-colors shadow-sm">
             <HeartPulse className="w-3.5 h-3.5" />
-            Intelligence Center
+            Intelligence
           </Link>
         </div>
       </div>
@@ -385,6 +401,74 @@ export default function HealthCenter() {
               </SectionCard>
             </>
           ) : null}
+        </div>
+        {/* Prediction History */}
+        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-6 h-6 rounded-lg bg-purple-50 flex items-center justify-center">
+              <History className="w-3.5 h-3.5 text-purple-600" />
+            </div>
+            <h3 className="text-[13px] font-black text-gray-900">Prediction History</h3>
+            <span className="ml-auto text-[11px] text-gray-400 font-semibold">{history?.length ?? 0} runs</span>
+          </div>
+          {histLoading ? (
+            <Skeleton className="h-[120px] rounded-xl" />
+          ) : !history || history.length === 0 ? (
+            <div className="text-center py-8">
+              <Brain className="w-8 h-8 text-gray-200 mx-auto mb-2" />
+              <p className="text-[12px] text-gray-400 font-semibold">No predictions yet</p>
+              <p className="text-[11px] text-gray-400 mt-1">Click "Run AI Analysis" to generate predictions</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px]">
+                <thead>
+                  <tr className="border-b border-gray-100">
+                    <th className="text-left text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5 pr-4">#</th>
+                    <th className="text-left text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5 pr-4">Time</th>
+                    <th className="text-right text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5 pr-4">AI Runway</th>
+                    <th className="text-right text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5 pr-4">Risk</th>
+                    <th className="text-right text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5 pr-4">Health Score</th>
+                    <th className="text-right text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5 pr-4">Stress %</th>
+                    <th className="text-right text-[10px] font-black text-gray-400 uppercase tracking-widest pb-2.5">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((entry, idx) => {
+                    const rl = entry.result.financial_summary.risk_level;
+                    const rlColor = rl === "Critical" || rl === "High" ? "text-[#DC2626] bg-red-50" : rl === "Moderate" ? "text-amber-600 bg-amber-50" : "text-emerald-600 bg-emerald-50";
+                    const ts = new Date(entry.timestamp);
+                    const timeStr = ts.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+                    const dateStr = ts.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                    return (
+                      <tr key={entry.id} className={`border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors ${idx === 0 ? "bg-purple-50/30" : ""}`}>
+                        <td className="py-2.5 pr-4 font-black text-gray-300">#{entry.id}</td>
+                        <td className="py-2.5 pr-4 text-gray-500 font-semibold">
+                          <div>{dateStr}</div>
+                          <div className="text-[10px] text-gray-400">{timeStr}</div>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right font-black text-gray-900">
+                          {entry.result.financial_summary.runway_months} <span className="text-gray-400 font-semibold">mo</span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${rlColor}`}>{rl}</span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right font-black text-gray-700">
+                          {entry.result.financial_summary.cash_health_score}
+                        </td>
+                        <td className="py-2.5 pr-4 text-right font-semibold text-gray-600">
+                          {entry.result.financial_summary.stress_probability}%
+                        </td>
+                        <td className="py-2.5 text-right font-semibold text-gray-600">
+                          {fmt2(entry.inputs.totalRevenue)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </AppLayout>

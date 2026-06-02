@@ -5,6 +5,7 @@ import joblib
 
 from ..financial_engine import cash_health_score, stress_probability, risk_level
 from ..services.financial_service import financial_profile
+from ..services.ai_history import save_prediction, get_history
 
 ai_bp = Blueprint("ai", __name__)
 
@@ -20,36 +21,30 @@ def _get_model():
 
 
 def _build_features(data: dict) -> pd.DataFrame:
-    cash = data["cash"]
-    total_revenue = data["totalRevenue"]
-    total_opex = data["totalOperatingExpenses"]
-    operating_income = data["operatingIncome"]
-    net_income = data["netIncome"]
-    total_assets = data["totalAssets"]
-    total_liabilities = data["totalLiabilities"]
     current_assets = data["currentAssets"]
     current_liabilities = data["currentLiabilities"]
-    change_in_cash = data["changeInCash"]
-    long_term_debt = data["longTermDebt"]
-    net_receivables = data["netReceivables"]
+    total_assets = data["totalAssets"]
+    total_liabilities = data["totalLiabilities"]
+    net_income = data["netIncome"]
+    total_revenue = data["totalRevenue"]
 
     liquidity_ratio = current_assets / current_liabilities if current_liabilities else 0
     debt_ratio = total_liabilities / total_assets if total_assets else 0
     profit_margin = net_income / total_revenue if total_revenue else 0
 
     return pd.DataFrame([{
-        "cash": cash,
-        "totalOperatingExpenses": total_opex,
+        "cash": data["cash"],
+        "totalOperatingExpenses": data["totalOperatingExpenses"],
         "totalRevenue": total_revenue,
-        "operatingIncome": operating_income,
+        "operatingIncome": data["operatingIncome"],
         "netIncome_x": net_income,
         "totalAssets": total_assets,
         "totalLiab": total_liabilities,
         "totalCurrentAssets": current_assets,
         "totalCurrentLiabilities": current_liabilities,
-        "changeInCash": change_in_cash,
-        "longTermDebt": long_term_debt,
-        "netReceivables": net_receivables,
+        "changeInCash": data["changeInCash"],
+        "longTermDebt": data["longTermDebt"],
+        "netReceivables": data["netReceivables"],
         "liquidity_ratio": liquidity_ratio,
         "debt_ratio": debt_ratio,
         "profit_margin": profit_margin,
@@ -71,9 +66,7 @@ def _identify_risk_factors(data: dict) -> list:
     return risks or ["No major financial risks detected"]
 
 
-@ai_bp.route("/api/ai/analyze", methods=["GET"])
-def analyze():
-    profile = financial_profile
+def _run_analysis(profile: dict) -> dict:
     data = {
         "cash": profile.get("cashPosition", 0),
         "totalRevenue": profile.get("totalRevenue", 0),
@@ -89,14 +82,13 @@ def analyze():
         "netReceivables": profile.get("netReceivables", 0),
     }
 
-    if data["currentLiabilities"] == 0 or data["totalAssets"] == 0 or data["totalRevenue"] == 0:
-        return jsonify({"error": "Insufficient data for analysis"}), 400
+    if not data["currentLiabilities"] or not data["totalAssets"] or not data["totalRevenue"]:
+        return None, "currentLiabilities, totalAssets, and totalRevenue must be non-zero"
 
     model = _get_model()
-    sample = _build_features(data)
-    runway = float(model.predict(sample)[0])
+    runway = float(model.predict(_build_features(data))[0])
 
-    return jsonify({
+    result = {
         "financial_summary": {
             "runway_months": round(runway, 2),
             "cash_health_score": cash_health_score(runway),
@@ -109,4 +101,30 @@ def analyze():
             "profit_margin": round(data["netIncome"] / data["totalRevenue"], 2),
         },
         "top_risk_factors": _identify_risk_factors(data),
-    })
+    }
+    return result, None
+
+
+@ai_bp.route("/api/ai/analyze", methods=["GET"])
+def analyze_get():
+    result, err = _run_analysis(financial_profile)
+    if err:
+        return jsonify({"error": err}), 400
+    save_prediction(financial_profile, result)
+    return jsonify(result)
+
+
+@ai_bp.route("/api/ai/analyze", methods=["POST"])
+def analyze_post():
+    body = request.get_json() or {}
+    profile = {**financial_profile, **body}
+    result, err = _run_analysis(profile)
+    if err:
+        return jsonify({"error": err}), 400
+    save_prediction(profile, result)
+    return jsonify(result)
+
+
+@ai_bp.route("/api/ai/history", methods=["GET"])
+def history():
+    return jsonify(get_history())
